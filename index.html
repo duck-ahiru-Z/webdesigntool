@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>コードスクリーンショット用カスタムエディタ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #333;
+      font-family: sans-serif;
+    }
+
+    #controls {
+      background-color: #fff;
+      padding: 15px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      align-items: center;
+      border-bottom: 2px solid #ccc;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f5f5f5;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #ddd;
+    }
+
+    select, input[type="color"] {
+      cursor: pointer;
+    }
+
+    .color-palette {
+      display: flex;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+
+    .swatch:hover {
+      transform: scale(1.1);
+    }
+
+    #rgb-display {
+      font-family: monospace;
+      font-size: 14px;
+      color: #555;
+      background: #eaeaea;
+      padding: 3px 6px;
+      border-radius: 3px;
+      width: 120px;
+      text-align: center;
+    }
+
+    button.btn {
+      padding: 6px 12px;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: opacity 0.2s;
+    }
+
+    button.btn:hover {
+      opacity: 0.8;
+    }
+
+    .btn-green { background-color: #4CAF50; }
+    .btn-orange { background-color: #f39c12; }
+    .btn-gray { background-color: #7f8c8d; }
+    .btn-blue { background-color: #2783C5; padding: 8px 16px; margin-left: auto; }
+
+    .editor-container {
+      width: 100%;
+      min-height: calc(100vh - 80px);
+      background-color: #F8F3F1;
+      margin: 0 auto;
+      box-sizing: border-box;
+      position: relative;
+    }
+
+    #editor {
+      margin: 0;
+      padding: 40px;
+      width: 100%;
+      min-height: 100%;
+      box-sizing: border-box;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 16px;
+      line-height: 1.6;
+      color: #4a4a4a;
+      outline: none;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    #editor a {
+      color: inherit;
+      text-decoration: none;
+      pointer-events: none;
+    }
+
+    .token.tag { color: #499269; }
+    .token.attr-name { color: #2783C5; }
+    .token.attr-value { color: #B76D11; }
+    .token.punctuation { color: #808285; }
+  </style>
+</head>
+<body>
+
+  <div id="controls">
+    <div class="control-group">
+      <label for="font-select">フォント:</label>
+      <select id="font-select">
+        <option value="'Consolas', 'Courier New', monospace">Consolas</option>
+        <option value="'Noto Sans JP', sans-serif">Noto Sans JP</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <div class="color-palette" id="color-palette"></div>
+      <input type="color" id="color-picker" value="#2783C5">
+      <span id="rgb-display">RGB(39, 131, 197)</span>
+      <button class="btn btn-green" id="apply-color-btn">選択部分に色を適用</button>
+    </div>
+
+    <button class="btn btn-orange" id="auto-color-btn">自動色付け(HTML)</button>
+    <button class="btn btn-gray" id="toggle-wrap-btn">折り返し: なし</button>
+
+    <button class="btn btn-blue" id="screenshot-btn">📸 スクショを撮って保存</button>
+  </div>
+
+  <div class="editor-container" id="capture-area">
+    <div id="editor" contenteditable="true" spellcheck="false">&lt;section class="posts"&gt;
+  &lt;div class="w-container"&gt;
+    &lt;h2 class="heading"&gt;
+      News Releases
+      &lt;span&gt;最新情報&lt;/span&gt;
+    &lt;/h2&gt;
+
+    &lt;div class="posts-container"&gt;
+      &lt;article class="post"&gt;
+        &lt;a href="#"&gt;
+          &lt;figure&gt;&lt;img src="img/news01.jpg" alt="" width="1000" height="750"&gt;&lt;/figure&gt;
+          &lt;h3&gt;スパンコール&lt;/h3&gt;
+          &lt;p&gt;キラキラと光を反射する装飾素材です。いつもの道具にアクセントを付けます。&lt;/p&gt;
+        &lt;/a&gt;
+      &lt;/article&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/section&gt;</div>
+  </div>
+
+  <script>
+    const fontSelect = document.getElementById('font-select');
+    const editor = document.getElementById('editor');
+    
+    fontSelect.addEventListener('change', (e) => {
+      editor.style.fontFamily = e.target.value;
+    });
+
+    const basicColors = ['#EF3E2E', '#808285', '#2783C5', '#499269', '#B76D11', '#B254A1'];
+    const paletteContainer = document.getElementById('color-palette');
+    const colorPicker = document.getElementById('color-picker');
+    const rgbDisplay = document.getElementById('rgb-display');
+
+    function hexToRgb(hex) {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return `RGB(${r}, ${g}, ${b})`;
+    }
+
+    basicColors.forEach(color => {
+      const btn = document.createElement('button');
+      btn.className = 'swatch';
+      btn.style.backgroundColor = color;
+      btn.title = color;
+      btn.addEventListener('click', () => {
+        colorPicker.value = color;
+        rgbDisplay.textContent = hexToRgb(color);
+      });
+      paletteContainer.appendChild(btn);
+    });
+
+    colorPicker.addEventListener('input', (e) => {
+      rgbDisplay.textContent = hexToRgb(e.target.value);
+    });
+
+    const applyColorBtn = document.getElementById('apply-color-btn');
+    applyColorBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const selectedColor = colorPicker.value;
+      document.execCommand('styleWithCSS', false, true); 
+      document.execCommand('foreColor', false, selectedColor);
+    });
+
+    const autoColorBtn = document.getElementById('auto-color-btn');
+    autoColorBtn.addEventListener('click', () => {
+      const text = editor.innerText;
+      const html = Prism.highlight(text, Prism.languages.html, 'html');
+      editor.innerHTML = html;
+    });
+
+    const toggleWrapBtn = document.getElementById('toggle-wrap-btn');
+    let isWrapped = false;
+    toggleWrapBtn.addEventListener('click', () => {
+      isWrapped = !isWrapped;
+      if (isWrapped) {
+        editor.style.whiteSpace = 'pre-wrap';
+        toggleWrapBtn.textContent = '折り返し: あり';
+      } else {
+        editor.style.whiteSpace = 'pre';
+        toggleWrapBtn.textContent = '折り返し: なし';
+      }
+    });
+
+    const screenshotBtn = document.getElementById('screenshot-btn');
+    const captureArea = document.getElementById('capture-area');
+
+    screenshotBtn.addEventListener('click', () => {
+      const originalText = screenshotBtn.textContent;
+      screenshotBtn.textContent = '⏳ 撮影中...';
+      screenshotBtn.disabled = true;
+
+      window.getSelection().removeAllRanges();
+
+      html2canvas(captureArea, { scale: 2 }).then(canvas => {
+        const image = canvas.toDataURL("image/png");
+        const link = document.createElement('a');
+        link.download = 'code-snippet.png';
+        link.href = image;
+        link.click();
+        screenshotBtn.textContent = originalText;
+        screenshotBtn.disabled = false;
+      }).catch(err => {
+        alert("エラーが発生しました。");
+        screenshotBtn.textContent = originalText;
+        screenshotBtn.disabled = false;
+      });
+    });
+  </script>
+</body>
+</html>
